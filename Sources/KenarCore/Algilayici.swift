@@ -61,6 +61,11 @@ public struct Algilayici {
 
     public init() {}
 
+    /// Bu temas artık hiçbir işe dönüşemez: parmaklar kalkana kadar kareler atlanabilir.
+    public var ilgisiz: Bool { !ayar.threeTap && !ayar.twoFinger && (faz == .pointer || faz == .dead) }
+    /// Açık hiçbir kenar ya da düğme yok.
+    public var bosta: Bool { ayar.edges.isEmpty && ayar.buttons.isEmpty && !ayar.threeTap && !ayar.twoFinger }
+
     public mutating func isle(_ touches: [Touch], _ o: Ortam) -> [Olay] {
         if touches.isEmpty { return bitir(o) }
         var out: [Olay] = []

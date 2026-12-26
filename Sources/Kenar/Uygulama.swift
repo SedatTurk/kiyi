@@ -34,7 +34,12 @@ final class Temsilci: NSObject, NSApplicationDelegate {
         let ben = Bundle.main.bundleIdentifier ?? ""
         if !Depo.gecici, NSRunningApplication.runningApplications(withBundleIdentifier: ben).count > 1 { NSApp.terminate(nil); return }
         Depo.shared.degisti = { Motor.shared.ayarla() }
-        if !Depo.gecici { Motor.shared.kur() }
+        for ad in [NSWindow.didChangeOcclusionStateNotification, NSWindow.didBecomeKeyNotification] {
+            NotificationCenter.default.addObserver(forName: ad, object: nil, queue: .main) { _ in Motor.shared.gorunurlukDegisti() }
+        }
+        if !Depo.gecici || arg.contains("--olc") { Motor.shared.kur() }
+        if arg.contains("--kapat") { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { NSApp.windows.first { $0.title == "Kıyı" }?.close() } }
+        if arg.contains("--yuk") { Motor.shared.yukDenemesi() }   // pil ölçümü: imleç gezdirir gibi 120 kare/sn
         if let i = arg.firstIndex(of: "--tikla"), i + 2 < arg.count, let x = Double(arg[i + 1]), let y = Double(arg[i + 2]) { Self.tikla(x, y) }
         // --surukle x1 y1 x2 y2 [bekleme]: aynı pencere içinde gerçek sürükleme olayları.
         if let i = arg.firstIndex(of: "--surukle") {

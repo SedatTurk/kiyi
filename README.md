@@ -7,7 +7,7 @@
 
 *Kıyı* is Turkish for "shore". It is a small menu bar app: slide a finger along the edge of the trackpad to change volume or brightness, double-tap the top edge to run an action, and use the rest of the trackpad as usual.
 
-> **Language:** the app's interface is currently in Turkish only. The [short glossary](#interface-glossary) below covers what you need to find your way around.
+> **Language:** the app follows your Mac: Turkish on a Turkish system, English everywhere else.
 
 ## What it does
 
@@ -30,6 +30,11 @@ Everything can be changed:
 | Click to assign | Drag to rearrange |
 | --- | --- |
 | ![Assigning an action](docs/assign.png) | ![Dragging a button](docs/drag.png) |
+
+<details><summary>Settings screen</summary>
+
+![Settings](docs/settings.png)
+</details>
 
 ## Requirements
 
@@ -62,7 +67,7 @@ cd kiyi
 
 ### Uninstall
 
-Turn off "Mac açılınca başlat" (start at login) if you enabled it, quit Kıyı from its menu bar icon and move it to the Trash. To remove its settings too: `defaults delete com.sedat.kenar`
+Turn off "Start at login" if you enabled it, quit Kıyı from its menu bar icon and move it to the Trash. To remove its settings too: `defaults delete com.sedat.kenar`
 
 ## Privacy
 
@@ -70,25 +75,17 @@ Turn off "Mac açılınca başlat" (start at login) if you enabled it, quit Kıy
 - No network code, analytics or accounts. A website button simply hands its address to your browser.
 - Settings stay in the app's preferences on your Mac.
 
-## Interface glossary
+## Battery
 
-| Turkish | English |
-| --- | --- |
-| Touchpad / Ayarlar | Trackpad / Settings |
-| Düğmeler / Kaydırma | Buttons / Slide |
-| Düğme ekle | Add button |
-| Uygulama aç / Site aç / Kestirme çalıştır | Open app / Open website / Run Shortcut |
-| Ses / Parlaklık / Klavye ışığı | Volume / Brightness / Keyboard light |
-| İleri / geri sar · Parça değiştir | Seek · Change track |
-| Boş / Kapalı | Empty / Off |
-| Her zaman | Always (no modifier key needed) |
-| Kaydırma hızı / Titreşim | Slide speed / Haptics |
-| Hep ince ayar | Always fine adjustment |
-| Kenar genişliği | Edge width |
-| Bu uygulamalarda dur | Pause in these apps |
-| Mac açılınca başlat | Start at login |
-| Bütün ayarları sıfırla | Reset all settings |
-| Düzenle… / Çık | Edit… / Quit |
+Kıyı is meant to stay open all day, so it does nothing unless you touch the trackpad, and drops a touch as soon as it can no longer become an edge gesture. Measured on a MacBook Air M2 over 20 seconds each, using the per-process figures macOS reports:
+
+| Situation | CPU | Power |
+| --- | --- | --- |
+| Idle | 0.1% | 0.4 mW |
+| Simulated continuous pointer movement | 0.2% | 0.8 mW |
+| Same, with the settings window open | 0.7% | 6.5 mW |
+
+Your numbers will differ. The figures cover Kıyı's own process, not work macOS does on its behalf.
 
 ## How it works
 
@@ -98,6 +95,7 @@ Written in Swift and SwiftUI. Finger positions come from Apple's private `Multit
 | --- | --- |
 | `Sources/KenarCore` | Gesture recognizer: pure logic, no system calls |
 | `Sources/Kenar` | The app: trackpad input, actions, interface |
+| `Diller` | Translations |
 | `Yardimci` | Media helper and the script that draws the icon |
 | `Tests` | Recognizer tests, run with `swift test` |
 
@@ -113,7 +111,7 @@ This app was made with the help of [Claude](https://claude.com/claude-code), Ant
 
 ## Contributing
 
-Bug reports, translations (an English interface would be especially welcome) and pull requests are all appreciated.
+Bug reports, translations and pull requests are all appreciated. To add a language, copy `Diller/en.lproj` to your language code, translate the right-hand side, and add the code to `CFBundleLocalizations` in `kur.sh`.
 
 ## License
 

@@ -2,6 +2,9 @@ import SwiftUI
 import KenarCore
 import ServiceManagement
 
+/// Türkçe metin anahtardır; karşılığı Diller/<dil>.lproj içinde.
+func cev(_ s: String) -> String { Bundle.main.localizedString(forKey: s, value: s, table: nil) }
+
 enum KenarIsi: String, Codable, CaseIterable, Identifiable {
     case ses, parlaklik, klavye, mikrofon, parca, sar, uygulama, kapali
     var id: String { rawValue }
@@ -17,7 +20,7 @@ enum KenarIsi: String, Codable, CaseIterable, Identifiable {
         case .kapali: ("Kapalı", "minus", .secondary)
         }
     }
-    var ad: String { bilgi.0 }
+    var ad: String { cev(bilgi.0) }
     var simge: String { bilgi.1 }
     var renk: Color { bilgi.2 }
     var seviyeli: Bool { [.ses, .parlaklik, .klavye, .mikrofon].contains(self) }
@@ -48,7 +51,7 @@ enum Is: String, CaseIterable, Identifiable {
         case .ekraniKapat: ("Ekranı uyut", "moon.fill")
         }
     }
-    var ad: String { bilgi.0 }
+    var ad: String { cev(bilgi.0) }
     var simge: String { bilgi.1 }
     static let gruplar: [(String, [Is])] = [
         ("Ses ve medya", [.sessiz, .mikrofon, .oynat, .onceki, .sonraki]),
@@ -67,8 +70,8 @@ func isAdi(_ s: String) -> String {
 }
 /// Düğmenin altına sığan kısa ad.
 func kisaAd(_ s: String) -> String {
-    switch Is(rawValue: s) {
-    case nil: isAdi(s)
+    if Is(rawValue: s) == nil { return isAdi(s) }
+    let k = switch Is(rawValue: s)! {
     case .kapali: "Boş"
     case .sessiz: "Sessiz"
     case .mikrofon: "Mikrofon"
@@ -84,6 +87,7 @@ func kisaAd(_ s: String) -> String {
     case .kilitle: "Kilitle"
     case .ekraniKapat: "Uyut"
     }
+    return cev(k)
 }
 func isSimgesi(_ s: String) -> String {
     if s.hasPrefix("app:") { return "app.fill" }
@@ -93,13 +97,13 @@ func isSimgesi(_ s: String) -> String {
 }
 
 enum Titresim: Int, Codable, CaseIterable { case yok = 0, hafif = 3, orta = 4, guclu = 6
-    var ad: String { switch self { case .yok: "Yok"; case .hafif: "Hafif"; case .orta: "Orta"; case .guclu: "Güçlü" } }
+    var ad: String { switch self { case .yok: cev("Yok"); case .hafif: cev("Hafif"); case .orta: cev("Orta"); case .guclu: cev("Güçlü") } }
 }
 
 /// Kenarların çalışması için basılı tutulacak tuş.
 enum Tus: String, Codable, CaseIterable {
     case yok, fn, option, ikisi
-    var ad: String { switch self { case .yok: "Her zaman"; case .fn: "fn"; case .option: "⌥ option"; case .ikisi: "fn ya da ⌥" } }
+    var ad: String { switch self { case .yok: cev("Her zaman"); case .fn: "fn"; case .option: "⌥ option"; case .ikisi: cev("fn ya da ⌥") } }
     func uygun(_ f: CGEventFlags) -> Bool {
         switch self {
         case .yok: true

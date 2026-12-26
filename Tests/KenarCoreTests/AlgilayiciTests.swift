@@ -112,4 +112,26 @@ final class AlgilayiciTests: XCTestCase {
         XCTAssertEqual(Yerlesim.left.cerceve(e)!.maxX, Yerlesim.right.cerceve(e)!.minX)
         XCTAssertEqual(Yerlesim.bottomRight.cerceve(e)!.maxY, e.maxY)
     }
+    /// Pil için atlanan kareler sonucu değiştirmemeli.
+    func testAtlananKarelerSonucuDegistirmez() {
+        func kos(_ atla: Bool) -> [Olay] {
+            var a = Algilayici(), out: [Olay] = []; a.ayar.twoFinger = false; a.ayar.buttons = [.top: 5]; a.ayar.edges = [.left, .right, .bottom]
+            var tohum: UInt64 = 7; func r(_ m: Double) -> Double { tohum = tohum &* 6364136223846793005 &+ 1442695040888963407; return Double(tohum >> 33) / Double(1 << 31) * m }
+            var z = 0.0
+            for _ in 0..<3000 {
+                let x = r(122), y = r(74), kenar = r(1) < 0.6, dx = r(2) - 1, dy = r(2) - 1, n = Int(r(25)), iki = r(1) < 0.2, tik = r(1) < 0.1
+                let bx = kenar ? (r(1) < 0.5 ? r(8) : 114 + r(8)) : x
+                for k in 0..<n {
+                    z += 0.008
+                    var t = [Touch(id: 1, x: bx + dx * Double(k), y: y + dy * Double(k))]; if iki, k > 3 { t.append(Touch(id: 2, x: 60, y: 30)) }
+                    if atla, a.ilgisiz { continue }
+                    out += a.isle(t, Ortam(time: z, buttonDown: tik && k > 5))
+                }
+                z += 0.05; out += a.isle([], Ortam(time: z))
+            }
+            return out
+        }
+        let tam = kos(false)
+        XCTAssertGreaterThan(tam.count, 500); XCTAssertEqual(tam, kos(true))
+    }
 }

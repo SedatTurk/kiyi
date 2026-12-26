@@ -1,6 +1,8 @@
 import AppKit
 import CKenar
 import KenarCore
+import IOKit
+import Combine
 
 private typealias Aygit = UnsafeMutableRawPointer
 private typealias Geri = @convention(c) (UnsafeMutableRawPointer?, UnsafeMutableRawPointer?, Int32, Double, Int32) -> Int32
@@ -27,6 +29,12 @@ private let kareGeldi: Geri = { d, t, n, zaman, _ in
 /// Touchpad'in atanabilir bir parçası.
 enum Bolge: Hashable { case kenar(Yan), dugme(Yan, Int) }
 
+/// Parmak noktaları ayrı durur: her karede yalnız noktalar çizilsin, bütün pencere değil.
+final class Parmaklar: ObservableObject {
+    static let shared = Parmaklar()
+    @Published var l: [CGPoint] = []   // 0...1, sol üst başlangıç
+}
+
 final class Motor: ObservableObject {
     static let shared = Motor()
     private final class Pad {
@@ -41,7 +49,8 @@ final class Motor: ObservableObject {
     private var izle = false                 // ayar ekranı açıkken parmakları yayınla
 
     var yalnizDeneme = false                 // uçtan uca denemede gerçek parmaklar karışmasın
-    @Published var parmaklar: [CGPoint] = [] // 0...1, sol üst başlangıç
+    let nabiz = PassthroughSubject<Void, Never>()   // yalnız pencere görünürken atar
+    private var nabizSaati: Timer?, sonYayin = 0.0, port: IONotificationPortRef?
     @Published var etkin: Yan?
     @Published var on: String?               // öndeki uygulama
     @Published var onAd = ""
@@ -70,8 +79,7 @@ final class Motor: ObservableObject {
             self.on = b; self.onAd = u?.localizedName ?? b; self.ayarla()
         }
         if let u = NSWorkspace.shared.frontmostApplication, u.bundleIdentifier != Bundle.main.bundleIdentifier { on = u.bundleIdentifier; onAd = u.localizedName ?? ""; ayarla() }
-        let t = Timer(timeInterval: 10, repeats: true) { _ in self.yenile() }
-        t.tolerance = 5; RunLoop.main.add(t, forMode: .common)
+        aygitlariDinle()
     }
 
     func yenile(zorla: Bool = false) {
@@ -113,11 +121,40 @@ final class Motor: ObservableObject {
             p.alg.ayar = c
         }
     }
-    func izlemeyi(_ ac: Bool) { kilit.lock(); izle = ac; kilit.unlock(); if !ac { parmaklar = [] } }
+    /// Touchpad takılıp çıkınca sistem haber verir; düzenli yoklama yapılmaz.
+    private func aygitlariDinle() {
+        guard let p = IONotificationPortCreate(kIOMainPortDefault) else { return }
+        port = p; IONotificationPortSetDispatchQueue(p, .main)
+        for tur in [kIOFirstMatchNotification, kIOTerminatedNotification] {
+            var it: io_iterator_t = 0
+            let geri: IOServiceMatchingCallback = { _, it in
+                while case let s = IOIteratorNext(it), s != 0 { IOObjectRelease(s) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Motor.shared.yenile() }
+            }
+            if IOServiceAddMatchingNotification(p, tur, IOServiceMatching("AppleMultitouchDevice"), geri, nil, &it) == KERN_SUCCESS {
+                while case let s = IOIteratorNext(it), s != 0 { IOObjectRelease(s) }
+            }
+        }
+    }
+
+    /// Penceremiz ya da menümüz gerçekten görünüyor mu? Görünmüyorsa çizim için hiçbir şey yapılmaz.
+    func gorunurlukDegisti() {
+        let ac = NSApp.windows.contains { $0.isVisible && $0.occlusionState.contains(.visible) && !$0.ignoresMouseEvents && !$0.className.contains("StatusBar") }
+        guard ac != (nabizSaati != nil) else { return }
+        kilit.lock(); izle = ac; kilit.unlock()
+        nabizSaati?.invalidate(); nabizSaati = nil
+        if ac {
+            nabiz.send()
+            let t = Timer(timeInterval: 0.5, repeats: true) { _ in self.nabiz.send() }
+            t.tolerance = 0.2; RunLoop.main.add(t, forMode: .common); nabizSaati = t
+        } else { Parmaklar.shared.l = [] }
+    }
 
     fileprivate func kare(_ d: Aygit, _ t: UnsafePointer<KTouch>?, _ n: Int, _ zaman: Double) {
         kilit.lock()
         guard !yalnizDeneme, let p = padler[d] else { kilit.unlock(); return }
+        // Pil: imleç gezdirirken karelerin neredeyse hepsi burada biter.
+        if !izle, p.alg.bosta || p.alg.ilgisiz, let t, (0..<n).contains(where: { t[$0].state == 3 || t[$0].state == 4 }) { kilit.unlock(); return }
         var l: [Touch] = []
         if let t { for i in 0..<n where t[i].state == 3 || t[i].state == 4 {
             l.append(Touch(id: t[i].identifier, x: Double(t[i].pos.x) * p.w, y: Double(t[i].pos.y) * p.h, major: Double(t[i].majorAxis)))
@@ -125,6 +162,19 @@ final class Motor: ObservableObject {
         if l.isEmpty && p.bos { kilit.unlock(); return }
         p.bos = l.isEmpty
         isleKilitli(p, l, zaman)
+    }
+
+    func yukDenemesi() {
+        Thread.detachNewThread {
+            guard let d = self.padler.keys.first else { return }
+            var k = 0.0
+            while true {
+                var t = KTouch(); t.identifier = 1; t.state = 4; t.majorAxis = 8
+                t.pos.x = Float(0.5 + 0.2 * sin(k / 40)); t.pos.y = Float(0.5 + 0.2 * cos(k / 40))
+                _ = self.kare(d, &t, 1, ProcessInfo.processInfo.systemUptime); k += 1
+                usleep(8333)
+            }
+        }
     }
 
     /// `kilit` alınmış olarak girer, bırakarak çıkar.
@@ -135,15 +185,17 @@ final class Motor: ObservableObject {
                       modifierOK: tus.uygun(f))
         let olaylar = p.alg.isle(l, o)
         sonPad = p
-        let yayin = izle, w = p.w, h = p.h
+        let w = p.w, h = p.h, yayin = izle && (l.isEmpty || zaman - sonYayin > 0.03 || zaman < sonYayin)
+        if yayin { sonYayin = zaman }
         kilit.unlock()
-        if yayin { DispatchQueue.main.async { self.parmaklar = l.map { CGPoint(x: $0.x / w, y: 1 - $0.y / h) } } }
+        if yayin { DispatchQueue.main.async { Parmaklar.shared.l = l.map { CGPoint(x: $0.x / w, y: 1 - $0.y / h) } } }
         if !olaylar.isEmpty { DispatchQueue.main.async { olaylar.forEach { self.uygula($0, w) } } }
     }
 
     // MARK: Uygulama
 
     private func uygula(_ o: Olay, _ en: Double) {
+        if Depo.gecici, !yalnizDeneme { return }   // deneme kopyası ses ya da parlaklığa dokunmasın
         switch o {
         case .armed: imlec = CGEvent(source: nil)?.location
         case .slideBegan(let e): basla(e)
@@ -170,7 +222,7 @@ final class Motor: ObservableObject {
         dondur()
         if i.seviyeli {
             guard let v = seviye(i) else {
-                Gosterge.shared.bildir(i.simge, i == .ses ? "\(Ses.cikisAdi): ses buradan ayarlanamıyor" : "\(i.ad) bu aygıtta ayarlanamıyor")
+                Gosterge.shared.bildir(i.simge, i == .ses ? String(format: cev("%@: ses buradan ayarlanamıyor"), "\(Ses.cikisAdi)") : String(format: cev("%@ bu aygıtta ayarlanamıyor"), i.ad))
                 deger = .nan; return
             }
             deger = i == .ses && Ses.sessiz() == true ? 0 : v
@@ -184,7 +236,7 @@ final class Motor: ObservableObject {
             Medya.shared.bilgi { c in
                 guard s == self.sarOturum else { return }
                 guard let c, let d = c.duration, d > 1, c.elapsed != nil else {
-                    Gosterge.shared.bildir("music.note", c == nil ? "Çalan bir şey yok" : "Bu yayın sarılamıyor"); return
+                    Gosterge.shared.bildir("music.note", c == nil ? cev("Çalan bir şey yok") : cev("Bu yayın sarılamıyor")); return
                 }
                 self.calan = c
             }

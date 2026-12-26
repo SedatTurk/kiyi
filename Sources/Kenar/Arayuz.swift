@@ -2,14 +2,14 @@ import SwiftUI
 import KenarCore
 import UniformTypeIdentifiers
 
-extension Yan { var ad: String { switch self { case .left: "Sol kenar"; case .right: "Sağ kenar"; case .top: "Üst kenar"; case .bottom: "Alt kenar" } } }
+extension Yan { var ad: String { switch self { case .left: cev("Sol kenar"); case .right: cev("Sağ kenar"); case .top: cev("Üst kenar"); case .bottom: cev("Alt kenar") } } }
 extension Bolge {
     var yan: Yan { switch self { case .kenar(let e), .dugme(let e, _): e } }
-    var ad: String { switch self { case .kenar(let e): e.ad; case .dugme(let e, let i): "\(e.ad), \(i + 1). düğme" } }
+    var ad: String { switch self { case .kenar(let e): e.ad; case .dugme(let e, let i): String(format: cev("%@, %lld. düğme"), e.ad, i + 1) } }
     func nasil(_ tek: Bool) -> String {
         switch self {
-        case .kenar(let e): e == .left || e == .right ? "Yukarı aşağı kaydırınca" : "Sağa sola kaydırınca"
-        case .dugme: tek ? "Bir kez dokununca" : "İki kez dokununca"
+        case .kenar(let e): e == .left || e == .right ? cev("Yukarı aşağı kaydırınca") : cev("Sağa sola kaydırınca")
+        case .dugme: tek ? cev("Bir kez dokununca") : cev("İki kez dokununca")
         }
     }
 }
@@ -33,7 +33,6 @@ struct PadGorunumu: View {
     private struct Tasima { var b: Bolge, kayma: CGSize, yer: CGPoint }
     @GestureState private var tasima: Tasima?
     @State private var cerceve: [Bolge: CGRect] = [:]
-    private let saat = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
     private var pay: CGFloat { kucuk ? 8 : 14 }
     private var kose: CGFloat { kucuk ? 12 : 18 }
 
@@ -54,20 +53,13 @@ struct PadGorunumu: View {
             s.fill(Color(nsColor: .controlBackgroundColor)).shadow(color: .black.opacity(0.16), radius: kucuk ? 5 : 16, y: kucuk ? 2 : 7)
                 .overlay(s.strokeBorder(.primary.opacity(0.09)))
         }
-        .overlay(GeometryReader { g in
-            let b: CGFloat = kucuk ? 16 : 28
-            ForEach(Array(motor.parmaklar.enumerated()), id: \.offset) { _, p in
-                Circle().fill(.primary.opacity(0.16)).overlay(Circle().strokeBorder(.primary.opacity(0.25)))
-                    .frame(width: b, height: b).position(x: p.x * g.size.width, y: p.y * g.size.height)
-            }
-        }.allowsHitTesting(false))
+        .overlay(ParmakNoktalari(b: kucuk ? 16 : 28).allowsHitTesting(false))
         .aspectRatio(122.0 / 76, contentMode: .fit)
         .opacity(depo.a.acik ? 1 : 0.45)
         .focusEffectDisabled()
-        .onAppear { oku(); motor.izlemeyi(true) }
-        .onDisappear { motor.izlemeyi(false) }
-        .onReceive(saat) { _ in oku() }
-        .onChange(of: motor.parmaklar) { if motor.etkin != nil { oku() } }
+        .onAppear { oku() }
+        .onReceive(motor.nabiz) { oku() }
+        .onReceive(Parmaklar.shared.$l) { _ in if motor.etkin != nil { oku() } }
         .onChange(of: depo.a) { oku() }
     }
 
@@ -216,14 +208,28 @@ struct PadGorunumu: View {
     }
 
     private func oku() {
-        for e in Yan.allCases {
-            if depo.a.dugmeMi(e) { seviye[e] = nil; continue }
-            seviye[e] = switch depo.a.isi(e) {
+        var y: [Yan: Double] = [:]
+        for e in Yan.allCases where !depo.a.dugmeMi(e) {
+            y[e] = switch depo.a.isi(e) {
             case .ses: Ses.sessiz() == true ? 0 : Ses.seviye
             case .parlaklik: Parlaklik.seviye
             case .klavye: KlavyeIsigi.seviye
             case .mikrofon: Ses.mikrofon
             default: nil
+            }
+        }
+        if y != seviye { seviye = y }   // değişmediyse yeniden çizme
+    }
+}
+
+private struct ParmakNoktalari: View {
+    @ObservedObject var p = Parmaklar.shared
+    let b: CGFloat
+    var body: some View {
+        GeometryReader { g in
+            ForEach(Array(p.l.enumerated()), id: \.offset) { _, p in
+                Circle().fill(.primary.opacity(0.16)).overlay(Circle().strokeBorder(.primary.opacity(0.25)))
+                    .frame(width: b, height: b).position(x: p.x * g.size.width, y: p.y * g.size.height)
             }
         }
     }
@@ -301,11 +307,11 @@ struct SecimPaneli: View {
     }
 
     private func baslik(_ s: String) -> some View {
-        Text(s).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.horizontal, 8).padding(.top, 10).padding(.bottom, 2)
+        Text(cev(s)).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.horizontal, 8).padding(.top, 10).padding(.bottom, 2)
     }
     @ViewBuilder private func kenarListesi(_ e: Yan) -> some View {
         let su = depo.a.isi(e)
-        SecimSatiri(ad: "Kapalı", simge: "minus", renk: .secondary, secili: su == .kapali) { depo.a.kenarlar[e.rawValue] = .kapali }
+        SecimSatiri(ad: cev("Kapalı"), simge: "minus", renk: .secondary, secili: su == .kapali) { depo.a.kenarlar[e.rawValue] = .kapali }
         ForEach(KenarIsi.gruplar, id: \.0) { g in
             baslik(g.0)
             ForEach(g.1) { i in SecimSatiri(ad: i.ad, simge: i.simge, renk: i.renk, secili: su == i) { depo.a.kenarlar[e.rawValue] = i } }
@@ -322,10 +328,10 @@ struct SecimPaneli: View {
         }
     }
     @ViewBuilder private var isListesi: some View {
-        SecimSatiri(ad: "Boş", simge: "minus", renk: .secondary, secili: su == "kapali") { ata("kapali") }
+        SecimSatiri(ad: cev("Boş"), simge: "minus", renk: .secondary, secili: su == "kapali") { ata("kapali") }
         baslik("Kendin belirle")
-        SecimSatiri(ad: su.hasPrefix("app:") ? isAdi(su) : "Uygulama aç…", simge: "app.fill", renk: .accentColor, secili: su.hasPrefix("app:")) { uygulamaSec() }
-        SecimSatiri(ad: su.hasPrefix("url:") ? isAdi(su) : "Site aç…", simge: "globe", renk: .accentColor, secili: su.hasPrefix("url:")) {
+        SecimSatiri(ad: su.hasPrefix("app:") ? isAdi(su) : cev("Uygulama aç…"), simge: "app.fill", renk: .accentColor, secili: su.hasPrefix("app:")) { uygulamaSec() }
+        SecimSatiri(ad: su.hasPrefix("url:") ? isAdi(su) : cev("Site aç…"), simge: "globe", renk: .accentColor, secili: su.hasPrefix("url:")) {
             adres = su.hasPrefix("url:") ? String(su.dropFirst(4)) : ""; adresAcik.toggle()
         }
         if adresAcik {
@@ -338,7 +344,7 @@ struct SecimPaneli: View {
             Menu { ForEach(kestirmeler, id: \.self) { k in Button(k) { ata("kestirme:" + k) } } } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "bolt.fill").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.accentColor).frame(width: 24)
-                    Text(su.hasPrefix("kestirme:") ? isAdi(su) : "Kestirme çalıştır…").lineLimit(1)
+                    Text(su.hasPrefix("kestirme:") ? isAdi(su) : cev("Kestirme çalıştır…")).lineLimit(1)
                     Spacer(minLength: 0)
                     if su.hasPrefix("kestirme:") { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.accentColor) }
                 }.padding(.horizontal, 8).frame(height: 32).contentShape(Rectangle())
@@ -355,12 +361,12 @@ struct SecimPaneli: View {
         let t = s.contains("://") ? s : "https://" + s
         if URL(string: t) != nil { ata("url:" + t); adresAcik = false }
     }
-    private func uygulamaSec() { if let u = uygulamaPaneli("Dokununca açılacak uygulamayı seç") { ata("app:" + u.path) } }
+    private func uygulamaSec() { if let u = uygulamaPaneli(cev("Dokununca açılacak uygulamayı seç")) { ata("app:" + u.path) } }
 }
 
 func uygulamaPaneli(_ m: String) -> URL? {
     let p = NSOpenPanel()
-    p.directoryURL = URL(fileURLWithPath: "/Applications"); p.allowedContentTypes = [.application]; p.message = m; p.prompt = "Seç"
+    p.directoryURL = URL(fileURLWithPath: "/Applications"); p.allowedContentTypes = [.application]; p.message = m; p.prompt = cev("Seç")
     return p.runModal() == .OK ? p.url : nil
 }
 
@@ -399,7 +405,7 @@ struct AnaPencere: View {
 struct Aciklamali: View {
     let ad: String, alt: String
     @Binding var acik: Bool
-    var body: some View { Toggle(isOn: $acik) { Text(ad); Text(alt) } }
+    var body: some View { Toggle(isOn: $acik) { Text(cev(ad)); Text(cev(alt)) } }
 }
 
 struct AyarSayfasi: View {
@@ -437,7 +443,7 @@ struct AyarSayfasi: View {
                     }
                 }
                 Button("Uygulama ekle…") {
-                    if let u = uygulamaPaneli("Kıyı bu uygulama öndeyken dursun"), let b = Bundle(url: u)?.bundleIdentifier, !depo.a.durdur.contains(b) { depo.a.durdur.append(b) }
+                    if let u = uygulamaPaneli(cev("Kıyı bu uygulama öndeyken dursun")), let b = Bundle(url: u)?.bundleIdentifier, !depo.a.durdur.contains(b) { depo.a.durdur.append(b) }
                 }
             }
             Section("Genel") {
@@ -482,7 +488,12 @@ final class Pencere_ {
         v.safeAreaRegions = []   // başlık çubuğu içeriğin üstünde, ek boşluk olmasın
         let w = w ?? {
             let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 780, height: 640), styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
-            w.title = "Kıyı"; w.titleVisibility = .hidden; w.titlebarAppearsTransparent = true; w.isMovableByWindowBackground = true; w.isReleasedWhenClosed = false; w.center(); return w
+            w.title = "Kıyı"; w.titleVisibility = .hidden; w.titlebarAppearsTransparent = true; w.isMovableByWindowBackground = true; w.isReleasedWhenClosed = false; w.center()
+            // Kapanınca içeriği bırak: görünmeyen pencere arka planda çizilmesin.
+            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { n in
+                DispatchQueue.main.async { (n.object as? NSWindow)?.contentView = nil; Motor.shared.gorunurlukDegisti() }
+            }
+            return w
         }()
         w.contentView = v; self.w = w
         NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil)

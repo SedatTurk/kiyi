@@ -94,7 +94,7 @@ struct Calan: Decodable { var title: String?, artist: String?, elapsed: Double?,
 /// Medya komutları Apple imzalı perl içinde çalışan küçük yardımcıya gider; boştayken işlemci harcamaz.
 final class Medya {
     static let shared = Medya()
-    private var surec: Process?, giris: FileHandle?
+    private var surec: Process?, giris: FileHandle?, kapat: DispatchWorkItem?
     private var tampon = Data(), bekleyen: [(Calan?) -> Void] = []
 
     private func baslat() {
@@ -122,7 +122,16 @@ final class Medya {
             if !bekleyen.isEmpty { bekleyen.removeFirst()(c?.title == nil && c?.duration == nil ? nil : c) }
         }
     }
-    func komut(_ s: String) { baslat(); try? giris?.write(contentsOf: Data((s + "\n").utf8)) }
+    /// Yarım dakika kullanılmayan yardımcı kapanır; gerekince yeniden açılır.
+    private func kapatmayiErtele() {
+        kapat?.cancel()
+        let w = DispatchWorkItem { [weak self] in
+            guard let self, self.bekleyen.isEmpty else { return }
+            try? self.giris?.close(); self.giris = nil; self.surec = nil
+        }
+        kapat = w; DispatchQueue.main.asyncAfter(deadline: .now() + 30, execute: w)
+    }
+    func komut(_ s: String) { baslat(); kapatmayiErtele(); try? giris?.write(contentsOf: Data((s + "\n").utf8)) }
     func bilgi(_ k: @escaping (Calan?) -> Void) {
         baslat()
         guard giris != nil else { k(nil); return }
@@ -150,14 +159,14 @@ enum Eylem {
         switch Is(rawValue: s) ?? .kapali {
         case .kapali: break
         case .sessiz:
-            guard let m = Ses.sessiz(), Ses.sessizYap(!m) else { g.bildir("speaker.slash", "Bu çıkışta sessiz yok"); return }
-            g.bildir(m ? "speaker.wave.2.fill" : "speaker.slash.fill", m ? "Ses açık" : "Ses kapalı")
+            guard let m = Ses.sessiz(), Ses.sessizYap(!m) else { g.bildir("speaker.slash", cev("Bu çıkışta sessiz yok")); return }
+            g.bildir(m ? "speaker.wave.2.fill" : "speaker.slash.fill", m ? cev("Ses açık") : cev("Ses kapalı"))
         case .mikrofon:
-            guard let m = Ses.sessiz(giris: true), Ses.sessizYap(!m, giris: true) else { g.bildir("mic", "Bu mikrofon kapatılamıyor"); return }
-            g.bildir(m ? "mic.fill" : "mic.slash.fill", m ? "Mikrofon açık" : "Mikrofon kapalı")
-        case .oynat: medya("toggle", "playpause.fill", "Oynat / duraklat")
-        case .sonraki: medya("next", "forward.end.fill", "Sonraki parça")
-        case .onceki: medya("prev", "backward.end.fill", "Önceki parça")
+            guard let m = Ses.sessiz(giris: true), Ses.sessizYap(!m, giris: true) else { g.bildir("mic", cev("Bu mikrofon kapatılamıyor")); return }
+            g.bildir(m ? "mic.fill" : "mic.slash.fill", m ? cev("Mikrofon açık") : cev("Mikrofon kapalı"))
+        case .oynat: medya("toggle", "playpause.fill", cev("Oynat / duraklat"))
+        case .sonraki: medya("next", "forward.end.fill", cev("Sonraki parça"))
+        case .onceki: medya("prev", "backward.end.fill", cev("Önceki parça"))
         case .missionControl: calistir("/usr/bin/open", ["-a", "Mission Control"])
         case .uygulamaPencereleri: dock?("com.apple.expose.front.awake" as CFString, 0)
         case .masaustu: dock?("com.apple.showdesktop.awake" as CFString, 0)
@@ -167,10 +176,10 @@ enum Eylem {
             if let oku, let yaz { yaz(!oku()) }
         case .ekranGoruntusu: calistir("/usr/bin/open", ["-a", "Screenshot"])
         case .klavyeIsigi:
-            guard let v = KlavyeIsigi.seviye else { g.bildir("light.max", "Klavye ışığı ayarlanamıyor"); return }
+            guard let v = KlavyeIsigi.seviye else { g.bildir("light.max", cev("Klavye ışığı ayarlanamıyor")); return }
             if v > 0.01 { UserDefaults.standard.set(v, forKey: "sonIsik"); KlavyeIsigi.seviye = 0 }
             else { let s = UserDefaults.standard.double(forKey: "sonIsik"); KlavyeIsigi.seviye = s > 0.01 ? s : 0.5 }
-            g.bildir("light.max", v > 0.01 ? "Klavye ışığı kapalı" : "Klavye ışığı açık")
+            g.bildir("light.max", v > 0.01 ? cev("Klavye ışığı kapalı") : cev("Klavye ışığı açık"))
         case .kilitle: _ = kilit?()
         case .ekraniKapat: calistir("/usr/bin/pmset", ["displaysleepnow"])
         }
@@ -185,7 +194,7 @@ enum Eylem {
     /// Bir şey çalmıyorsa komut göndermez; yoksa macOS Müzik'i açar.
     static func medya(_ k: String, _ simge: String, _ yazi: String) {
         Medya.shared.bilgi { c in
-            guard c != nil else { Gosterge.shared.bildir("music.note", "Çalan bir şey yok"); return }
+            guard c != nil else { Gosterge.shared.bildir("music.note", cev("Çalan bir şey yok")); return }
             Medya.shared.komut(k)
             Gosterge.shared.bildir(simge, yazi)
             guard k != "toggle" else { return }

@@ -13,6 +13,7 @@ strip -S -x $A/Contents/MacOS/Kiyi   # derleyen kişinin klasör yolları pakett
 clang -fobjc-arc -dynamiclib -arch arm64 -arch arm64e -framework Foundation Yardimci/medya.m -o $A/Contents/Resources/medya.dylib
 [[ -f .build/Kenar.icns && .build/Kenar.icns -nt Yardimci/simge.swift ]] || { swift Yardimci/simge.swift .build/Kenar.iconset; iconutil -c icns .build/Kenar.iconset -o .build/Kenar.icns; }
 cp .build/Kenar.icns $A/Contents/Resources/
+cp -R Diller/*.lproj $A/Contents/Resources/
 cat > $A/Contents/Info.plist <<P
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -23,10 +24,10 @@ cat > $A/Contents/Info.plist <<P
 <key>CFBundleExecutable</key><string>Kiyi</string>
 <key>CFBundleIconFile</key><string>Kenar</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleDevelopmentRegion</key><string>tr</string>
-<key>CFBundleLocalizations</key><array><string>tr</string></array>
-<key>CFBundleShortVersionString</key><string>1.0.0</string>
-<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleDevelopmentRegion</key><string>en</string>
+<key>CFBundleLocalizations</key><array><string>en</string><string>tr</string></array>
+<key>CFBundleShortVersionString</key><string>1.1.0</string>
+<key>CFBundleVersion</key><string>2</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
 </dict></plist>
